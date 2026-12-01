@@ -19,7 +19,9 @@
 
 1. 下载本仓库：点 [这里](https://github.com/accumulatin/KittenAI-Web/archive/refs/heads/main.zip)（或页面上的 **Code → Download ZIP**），解压到一个固定的位置。之后不要删除或移动这个文件夹。
 2. 在地址栏打开 `chrome://extensions`（Edge 打开 `edge://extensions`），打开 **开发者模式**（Chrome 在右上角，Edge 在左侧栏）。
-3. 点 **加载已解压的扩展程序**，选择解压出来的 `KittenAI-Web-main/dist/extension` 文件夹。
+3. 点 **加载已解压的扩展程序**，选择解压出来的 `KittenAI-Web-main` 文件夹，也就是里面能直接看到 `manifest.json` 的那一层。
+   - Windows 的「全部解压缩」常会套两层同名文件夹（`KittenAI-Web-main\KittenAI-Web-main`），这时要选里面那一层。
+   - 如果提示「清单文件缺失或不可读取」，说明选错了层级，换成含有 `manifest.json` 的文件夹再试。
 4. 打开或刷新 `https://kitten4.codemao.cn/#作品id`，右上角出现「AI 助手」按钮就装好了。
 
 **更新**：重新下载解压，覆盖旧文件夹，在扩展页面点该扩展的 **重新加载**，再刷新编辑器页面。

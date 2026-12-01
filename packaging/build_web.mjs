@@ -48,6 +48,15 @@ const manifest = {
   ],
 };
 fs.writeFileSync(path.join(ext, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
+// People load the downloaded repository folder itself, so the repository root is an extension too.
+if (outDir === path.join(root, 'dist')) {
+  const at = (f) => 'dist/extension/' + f;
+  const rootManifest = Object.assign({}, manifest, {
+    background: { service_worker: at(manifest.background.service_worker) },
+    content_scripts: manifest.content_scripts.map((c) => Object.assign({}, c, { js: c.js.map(at), css: c.css && c.css.map(at) })),
+  });
+  fs.writeFileSync(path.join(root, 'manifest.json'), JSON.stringify(rootManifest, null, 2) + '\n');
+}
 fs.writeFileSync(path.join(ext, 'kitten-agent.js'), bundle);
 fs.writeFileSync(path.join(ext, 'agent.css'), css);
 for (const f of ['relay.js', 'background.js']) fs.copyFileSync(path.join(web, 'extension', f), path.join(ext, f));
