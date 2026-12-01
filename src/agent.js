@@ -287,6 +287,17 @@ ${KA.context && KA.context.toolCatalog ? KA.context.toolCatalog() : ''}
 示例（角色点开始后一直左右移动）：
 <block type="start_on_click"><next><block type="repeat_forever"><statement name="DO"><block type="self_go_forward"><value name="steps"><shadow type="math_number"><field name="NUM">5</field></shadow></value></block><block type="self_bounce_off_edge"/></statement></block></next></block>
 
+## 运行语义（与 Scratch 不同，写逻辑前必读）
+- 「=」严格比较类型：布尔值只等于布尔值，「(按下鼠标) = 0」「(碰到…) = 1」「真 = "true"」永远不成立；条件直接放布尔积木，取反用 logic_negate，存过布尔值的变量要和 logic_boolean 比较。数字 10 和文本 "10" 也不相等。
+- 数字一律用 math_number，不要把数字写进 text 积木：文本 "10" + 1 得到 101（拼接），文本参与乘除得到 NaN。「询问」的答复看起来是数字时会自动变成数字，可以直接和数字比较或计算。「>」「<」会按数字比较。
+- 文本比较区分大小写（"abc" ≠ "ABC"）。
+- 四舍五入同 JavaScript：-2.5 → -2，2.5 → 3。取余数（math_modulo）的符号跟被除数：-7 除以 3 余 -1；要得到 0~n-1 的循环下标，用 ((x 除以 n 的余数) + n) 再除以 n 取余。
+- 列表下标从 1 开始。读取不存在的项（第 0 项或超出长度）是运行错误，会让整个作品停止；先用列表长度判断。替换或插入超出长度的位置会追加到末尾，不会报错，也不会补出中间的空位。
+- 「如果…否则如果」按顺序只执行第一个成立的分支：按阈值分档时从最严格的条件写起（先判断 ≥90，再 ≥60），否则后面的分支永远到不了。
+- 克隆体编号从 1 开始，本体是 0。每个克隆体自己的数据（血量、编号、速度）用局部变量或「当前 克隆体 编号」区分，不要用一个全局计数器去猜是谁。
+- 「一步执行」（warp）只包住有次数的循环，用来在一帧内完成批量计算、绘图或克隆。不要把「重复执行」永久循环放进去：它会一直占满 CPU，拖慢其它脚本。
+- 永久循环里不需要额外加「等待」来防卡死，循环本身每帧执行一轮；只有需要控制节奏时才加等待。
+
 ## 测试设计
 - 自动测试会从作品初始状态开始运行。用 actions 模拟用户操作：{"at":1,"type":"click","target":"角色名"}、{"at":0.5,"type":"key","key":"space","hold":0.5}、{"at":1,"type":"mouse_move","x":0,"y":0}。
 - 用 expect 写可自动判定的预期：{"kind":"variable","name":"分数","op":">","value":0}、{"kind":"actor","name":"小猫","property":"x","op":"increased"}、{"kind":"actor","name":"子弹","property":"clones","op":">","value":0}、{"kind":"scene","op":"==","value":"关卡2"}、{"kind":"errors"}。

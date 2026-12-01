@@ -2973,6 +2973,88 @@ window.KittenAgent.web = true;
     try { return B().renderLabel(el, names).text.slice(0, 40); } catch (e) { return el.getAttribute('type'); }
   }
 
+  // Kitten4 compares with === and adds with JS +, so these mixes never behave the way they read.
+  const BOOL_TYPES = new Set(['bump', 'mouse_down', 'check_key']);
+  const NUM_TEXT = /^\s*-?\d+(\.\d+)?\s*$/;
+  function inputOf(el, name) {
+    const C = B().childEls;
+    const v = C(el, 'value').find((x) => x.getAttribute('name') === name);
+    return v ? C(v, 'block')[0] || C(v, 'shadow')[0] || null : null;
+  }
+  function fieldOf(el, name) {
+    const f = el && B().childEls(el, 'field').find((x) => x.getAttribute('name') === name);
+    return f ? f.textContent || '' : null;
+  }
+  function kindOf(el, defs) {
+    if (!el) return null;
+    const type = el.getAttribute('type');
+    if (type === 'math_number') return 'num';
+    if (type === 'text') {
+      const t = fieldOf(el, 'TEXT') || '';
+      return NUM_TEXT.test(t) ? 'numtext' : /^(true|false|真|假)$/i.test(t.trim()) ? 'booltext' : 'text';
+    }
+    const out = defs[type] && defs[type].output != null ? [].concat(defs[type].output) : [];
+    if (BOOL_TYPES.has(type) || (out.length === 1 && out[0] === 'Boolean')) return 'bool';
+    if (out.includes('Number')) return 'numout';
+    return null;
+  }
+  function stripIds(el) {
+    const c = el.cloneNode(true);
+    for (const x of [c, ...c.getElementsByTagName('*')]) x.removeAttribute && x.removeAttribute('id');
+    return new XMLSerializer().serializeToString(c);
+  }
+  function containsType(el, type) {
+    return Array.from(el.getElementsByTagName('block')).some((x) => x.getAttribute('type') === type);
+  }
+
+  function semanticChecks(el, type, tag, defs, names, push) {
+    const show = (x) => '「' + label(x, names) + '」';
+    if (type === 'logic_compare') {
+      const op = fieldOf(el, 'OP');
+      if (op !== 'EQ' && op !== 'NEQ') return;
+      const a = inputOf(el, 'A'), b = inputOf(el, 'B');
+      const ka = kindOf(a, defs), kb = kindOf(b, defs);
+      const never = op === 'EQ' ? '永远不成立' : '永远成立';
+      const lit = (k) => k === 'num' || k === 'numtext' || k === 'booltext' || k === 'text' || k === 'numout';
+      if ((ka === 'bool' && lit(kb)) || (kb === 'bool' && lit(ka))) {
+        const bl = ka === 'bool' ? a : b;
+        push('warning', tag + ' 中把布尔值 ' + show(bl) + ' 和数字/文本比较，' + never + '（真不等于 1，也不等于 "true"）。直接把布尔积木放进条件里，取反用 logic_negate');
+      } else if ((ka === 'numtext' && (kb === 'num' || kb === 'numout')) || (kb === 'numtext' && (ka === 'num' || ka === 'numout'))) {
+        const tx = ka === 'numtext' ? a : b;
+        push('warning', tag + ' 中文本 "' + fieldOf(tx, 'TEXT').trim() + '" 和数字比较，' + never + '（「=」会区分数字和文本）。把数字写在 math_number 里');
+      }
+    } else if (type === 'math_arithmetic' && fieldOf(el, 'OP') === 'ADD') {
+      for (const n of ['A', 'B']) {
+        const x = inputOf(el, n);
+        if (kindOf(x, defs) === 'numtext') push('warning', tag + ' 中文本 "' + fieldOf(x, 'TEXT').trim() + '" 参与加法会被当成文字拼接（"10" + 1 = 101）。把数字写在 math_number 里');
+      }
+    } else if (type === 'lists_get_value' && fieldOf(el, 'TYPE') !== 'last') {
+      const idx = inputOf(el, 'INDEX');
+      const n = idx && idx.getAttribute('type') === 'math_number' ? Number(fieldOf(idx, 'NUM')) : NaN;
+      if (!isNaN(n) && n < 1) push('warning', tag + ' 读取列表第 ' + n + ' 项：列表下标从 1 开始，这一项不存在，运行时会报错并让作品停止');
+    } else if (type === 'warp') {
+      const st = B().childEls(el, 'statement')[0];
+      if (st && containsType(st, 'repeat_forever')) push('warning', tag + ' 的「一步执行」里有「重复执行」永久循环：它永远跑不完，会一直占满 CPU、拖慢其它脚本。「一步执行」只包住有次数的循环');
+    } else if (type === 'controls_if') {
+      const branches = [];
+      const ks = B().childEls(el, 'value').map((x) => /^IF(\d+)$/.exec(x.getAttribute('name') || '')).filter(Boolean).map((m) => Number(m[1])).sort((p, q) => p - q);
+      for (const k of ks) {
+        const c = inputOf(el, 'IF' + k);
+        if (!c || c.getAttribute('type') !== 'logic_compare') continue;
+        const op = fieldOf(c, 'OP');
+        const lhs = inputOf(c, 'A'), rhs = inputOf(c, 'B');
+        if (!lhs || !rhs || rhs.getAttribute('type') !== 'math_number' || !/^(GT|GTE|LT|LTE)$/.test(op)) continue;
+        branches.push({ k, op, up: op[0] === 'G', v: Number(fieldOf(rhs, 'NUM')), lhs: stripIds(lhs), c });
+      }
+      for (let j = 1; j < branches.length; j++) {
+        const bj = branches[j];
+        const prev = branches.slice(0, j).find((bi) => bi.lhs === bj.lhs && bi.up === bj.up && !isNaN(bi.v) && !isNaN(bj.v) &&
+          (bi.up ? bj.v > bi.v || (bj.v === bi.v && !(bi.op === 'GT' && bj.op === 'GTE')) : bj.v < bi.v || (bj.v === bi.v && !(bi.op === 'LT' && bj.op === 'LTE'))));
+        if (prev) push('warning', tag + ' 中「如果」的第 ' + (bj.k + 1) + ' 个条件 ' + show(bj.c) + ' 永远执行不到：满足它的值都已被前面的 ' + show(prev.c) + ' 截走（只执行第一个成立的分支）。分档时从最严格的条件写起');
+      }
+    }
+  }
+
   function analyzeEntity(id, acc) {
     const br = B();
     const ent = br.entityById(id);
@@ -3013,6 +3095,7 @@ window.KittenAgent.web = true;
           const type = el.getAttribute('type');
           if (!Blockly.Blocks[type]) push('error', tag + ' 含有未知积木 ‹' + type + '›');
           if (el.getAttribute('disabled') === 'true') push('info', tag + ' 中的 ‹' + type + '› 已被禁用');
+          try { semanticChecks(el, type, tag, defs, names, push); } catch (e) {}
           if (SENDERS.has(type) || RECEIVERS.has(type)) {
             const m = messageOf(el);
             if (m === '?' || m === '') push('error', tag + ' 中 ‹' + type + '› 的广播名丢失（显示为 ?），请重新设置消息名');
@@ -4898,6 +4981,17 @@ ${KA.context && KA.context.toolCatalog ? KA.context.toolCatalog() : ''}
 - 省略的输入会自动用工具箱默认值补齐，只需写出要设置的输入。不要写 id 属性。多段独立脚本可以放在 <xml> 根节点下并列。
 示例（角色点开始后一直左右移动）：
 <block type="start_on_click"><next><block type="repeat_forever"><statement name="DO"><block type="self_go_forward"><value name="steps"><shadow type="math_number"><field name="NUM">5</field></shadow></value></block><block type="self_bounce_off_edge"/></statement></block></next></block>
+
+## 运行语义（与 Scratch 不同，写逻辑前必读）
+- 「=」严格比较类型：布尔值只等于布尔值，「(按下鼠标) = 0」「(碰到…) = 1」「真 = "true"」永远不成立；条件直接放布尔积木，取反用 logic_negate，存过布尔值的变量要和 logic_boolean 比较。数字 10 和文本 "10" 也不相等。
+- 数字一律用 math_number，不要把数字写进 text 积木：文本 "10" + 1 得到 101（拼接），文本参与乘除得到 NaN。「询问」的答复看起来是数字时会自动变成数字，可以直接和数字比较或计算。「>」「<」会按数字比较。
+- 文本比较区分大小写（"abc" ≠ "ABC"）。
+- 四舍五入同 JavaScript：-2.5 → -2，2.5 → 3。取余数（math_modulo）的符号跟被除数：-7 除以 3 余 -1；要得到 0~n-1 的循环下标，用 ((x 除以 n 的余数) + n) 再除以 n 取余。
+- 列表下标从 1 开始。读取不存在的项（第 0 项或超出长度）是运行错误，会让整个作品停止；先用列表长度判断。替换或插入超出长度的位置会追加到末尾，不会报错，也不会补出中间的空位。
+- 「如果…否则如果」按顺序只执行第一个成立的分支：按阈值分档时从最严格的条件写起（先判断 ≥90，再 ≥60），否则后面的分支永远到不了。
+- 克隆体编号从 1 开始，本体是 0。每个克隆体自己的数据（血量、编号、速度）用局部变量或「当前 克隆体 编号」区分，不要用一个全局计数器去猜是谁。
+- 「一步执行」（warp）只包住有次数的循环，用来在一帧内完成批量计算、绘图或克隆。不要把「重复执行」永久循环放进去：它会一直占满 CPU，拖慢其它脚本。
+- 永久循环里不需要额外加「等待」来防卡死，循环本身每帧执行一轮；只有需要控制节奏时才加等待。
 
 ## 测试设计
 - 自动测试会从作品初始状态开始运行。用 actions 模拟用户操作：{"at":1,"type":"click","target":"角色名"}、{"at":0.5,"type":"key","key":"space","hold":0.5}、{"at":1,"type":"mouse_move","x":0,"y":0}。

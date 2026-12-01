@@ -76,6 +76,88 @@
     try { return B().renderLabel(el, names).text.slice(0, 40); } catch (e) { return el.getAttribute('type'); }
   }
 
+  // Kitten4 compares with === and adds with JS +, so these mixes never behave the way they read.
+  const BOOL_TYPES = new Set(['bump', 'mouse_down', 'check_key']);
+  const NUM_TEXT = /^\s*-?\d+(\.\d+)?\s*$/;
+  function inputOf(el, name) {
+    const C = B().childEls;
+    const v = C(el, 'value').find((x) => x.getAttribute('name') === name);
+    return v ? C(v, 'block')[0] || C(v, 'shadow')[0] || null : null;
+  }
+  function fieldOf(el, name) {
+    const f = el && B().childEls(el, 'field').find((x) => x.getAttribute('name') === name);
+    return f ? f.textContent || '' : null;
+  }
+  function kindOf(el, defs) {
+    if (!el) return null;
+    const type = el.getAttribute('type');
+    if (type === 'math_number') return 'num';
+    if (type === 'text') {
+      const t = fieldOf(el, 'TEXT') || '';
+      return NUM_TEXT.test(t) ? 'numtext' : /^(true|false|真|假)$/i.test(t.trim()) ? 'booltext' : 'text';
+    }
+    const out = defs[type] && defs[type].output != null ? [].concat(defs[type].output) : [];
+    if (BOOL_TYPES.has(type) || (out.length === 1 && out[0] === 'Boolean')) return 'bool';
+    if (out.includes('Number')) return 'numout';
+    return null;
+  }
+  function stripIds(el) {
+    const c = el.cloneNode(true);
+    for (const x of [c, ...c.getElementsByTagName('*')]) x.removeAttribute && x.removeAttribute('id');
+    return new XMLSerializer().serializeToString(c);
+  }
+  function containsType(el, type) {
+    return Array.from(el.getElementsByTagName('block')).some((x) => x.getAttribute('type') === type);
+  }
+
+  function semanticChecks(el, type, tag, defs, names, push) {
+    const show = (x) => '「' + label(x, names) + '」';
+    if (type === 'logic_compare') {
+      const op = fieldOf(el, 'OP');
+      if (op !== 'EQ' && op !== 'NEQ') return;
+      const a = inputOf(el, 'A'), b = inputOf(el, 'B');
+      const ka = kindOf(a, defs), kb = kindOf(b, defs);
+      const never = op === 'EQ' ? '永远不成立' : '永远成立';
+      const lit = (k) => k === 'num' || k === 'numtext' || k === 'booltext' || k === 'text' || k === 'numout';
+      if ((ka === 'bool' && lit(kb)) || (kb === 'bool' && lit(ka))) {
+        const bl = ka === 'bool' ? a : b;
+        push('warning', tag + ' 中把布尔值 ' + show(bl) + ' 和数字/文本比较，' + never + '（真不等于 1，也不等于 "true"）。直接把布尔积木放进条件里，取反用 logic_negate');
+      } else if ((ka === 'numtext' && (kb === 'num' || kb === 'numout')) || (kb === 'numtext' && (ka === 'num' || ka === 'numout'))) {
+        const tx = ka === 'numtext' ? a : b;
+        push('warning', tag + ' 中文本 "' + fieldOf(tx, 'TEXT').trim() + '" 和数字比较，' + never + '（「=」会区分数字和文本）。把数字写在 math_number 里');
+      }
+    } else if (type === 'math_arithmetic' && fieldOf(el, 'OP') === 'ADD') {
+      for (const n of ['A', 'B']) {
+        const x = inputOf(el, n);
+        if (kindOf(x, defs) === 'numtext') push('warning', tag + ' 中文本 "' + fieldOf(x, 'TEXT').trim() + '" 参与加法会被当成文字拼接（"10" + 1 = 101）。把数字写在 math_number 里');
+      }
+    } else if (type === 'lists_get_value' && fieldOf(el, 'TYPE') !== 'last') {
+      const idx = inputOf(el, 'INDEX');
+      const n = idx && idx.getAttribute('type') === 'math_number' ? Number(fieldOf(idx, 'NUM')) : NaN;
+      if (!isNaN(n) && n < 1) push('warning', tag + ' 读取列表第 ' + n + ' 项：列表下标从 1 开始，这一项不存在，运行时会报错并让作品停止');
+    } else if (type === 'warp') {
+      const st = B().childEls(el, 'statement')[0];
+      if (st && containsType(st, 'repeat_forever')) push('warning', tag + ' 的「一步执行」里有「重复执行」永久循环：它永远跑不完，会一直占满 CPU、拖慢其它脚本。「一步执行」只包住有次数的循环');
+    } else if (type === 'controls_if') {
+      const branches = [];
+      const ks = B().childEls(el, 'value').map((x) => /^IF(\d+)$/.exec(x.getAttribute('name') || '')).filter(Boolean).map((m) => Number(m[1])).sort((p, q) => p - q);
+      for (const k of ks) {
+        const c = inputOf(el, 'IF' + k);
+        if (!c || c.getAttribute('type') !== 'logic_compare') continue;
+        const op = fieldOf(c, 'OP');
+        const lhs = inputOf(c, 'A'), rhs = inputOf(c, 'B');
+        if (!lhs || !rhs || rhs.getAttribute('type') !== 'math_number' || !/^(GT|GTE|LT|LTE)$/.test(op)) continue;
+        branches.push({ k, op, up: op[0] === 'G', v: Number(fieldOf(rhs, 'NUM')), lhs: stripIds(lhs), c });
+      }
+      for (let j = 1; j < branches.length; j++) {
+        const bj = branches[j];
+        const prev = branches.slice(0, j).find((bi) => bi.lhs === bj.lhs && bi.up === bj.up && !isNaN(bi.v) && !isNaN(bj.v) &&
+          (bi.up ? bj.v > bi.v || (bj.v === bi.v && !(bi.op === 'GT' && bj.op === 'GTE')) : bj.v < bi.v || (bj.v === bi.v && !(bi.op === 'LT' && bj.op === 'LTE'))));
+        if (prev) push('warning', tag + ' 中「如果」的第 ' + (bj.k + 1) + ' 个条件 ' + show(bj.c) + ' 永远执行不到：满足它的值都已被前面的 ' + show(prev.c) + ' 截走（只执行第一个成立的分支）。分档时从最严格的条件写起');
+      }
+    }
+  }
+
   function analyzeEntity(id, acc) {
     const br = B();
     const ent = br.entityById(id);
@@ -116,6 +198,7 @@
           const type = el.getAttribute('type');
           if (!Blockly.Blocks[type]) push('error', tag + ' 含有未知积木 ‹' + type + '›');
           if (el.getAttribute('disabled') === 'true') push('info', tag + ' 中的 ‹' + type + '› 已被禁用');
+          try { semanticChecks(el, type, tag, defs, names, push); } catch (e) {}
           if (SENDERS.has(type) || RECEIVERS.has(type)) {
             const m = messageOf(el);
             if (m === '?' || m === '') push('error', tag + ' 中 ‹' + type + '› 的广播名丢失（显示为 ?），请重新设置消息名');
