@@ -4,7 +4,7 @@
   const base = self ? self.replace(/[^/]*$/, '') : './kitten_agent/';
   const KA = (window.KittenAgent = window.KittenAgent || {});
   KA.loaded = true;
-  KA.version = '1.8.1';
+  KA.version = '1.8.2';
   KA.cssHref = base + 'agent.css?v=' + KA.version;
   if (!document.getElementById('kitten-agent-style')) {
     const link = document.createElement('link');

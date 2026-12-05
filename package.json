@@ -1,6 +1,6 @@
 {
   "name": "kittenai-web",
-  "version": "1.8.1",
+  "version": "1.8.2",
   "private": true,
   "description": "源码编辑器 4.0 网页版（kitten4.codemao.cn）的 AI 编程助手：浏览器扩展和油猴脚本",
   "license": "MIT",

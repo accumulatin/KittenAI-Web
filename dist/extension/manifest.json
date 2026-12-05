@@ -1,10 +1,10 @@
 {
   "manifest_version": 3,
   "name": "KittenAI 助手（源码编辑器 4.0 网页版）",
-  "version": "1.8.1",
+  "version": "1.8.2",
   "description": "在 kitten4.codemao.cn 网页版编辑器里使用 AI 助手：观察、修改、运行和验证作品。",
   "homepage_url": "https://github.com/accumulatin/KittenAI-Web",
-  "minimum_chrome_version": "111",
+  "minimum_chrome_version": "88",
   "background": {
     "service_worker": "background.js"
   },
@@ -28,13 +28,22 @@
         "https://kitten4.codemao.cn/*"
       ],
       "js": [
-        "kitten-agent.js"
+        "inject.js"
       ],
       "css": [
         "agent.css"
       ],
-      "run_at": "document_idle",
-      "world": "MAIN"
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "kitten-agent.js"
+      ],
+      "matches": [
+        "https://kitten4.codemao.cn/*"
+      ]
     }
   ]
 }

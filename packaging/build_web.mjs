@@ -39,13 +39,14 @@ const manifest = {
   version,
   description: '在 kitten4.codemao.cn 网页版编辑器里使用 AI 助手：观察、修改、运行和验证作品。',
   homepage_url: `https://github.com/${REPO}`,
-  minimum_chrome_version: '111',
+  minimum_chrome_version: '88',
   background: { service_worker: 'background.js' },
   host_permissions: ['https://*/*', 'http://127.0.0.1/*', 'http://localhost/*'],
   content_scripts: [
     { matches: match, js: ['relay.js'], run_at: 'document_start' },
-    { matches: match, js: ['kitten-agent.js'], css: ['agent.css'], run_at: 'document_idle', world: 'MAIN' },
+    { matches: match, js: ['inject.js'], css: ['agent.css'], run_at: 'document_idle' },
   ],
+  web_accessible_resources: [{ resources: ['kitten-agent.js'], matches: match }],
 };
 fs.writeFileSync(path.join(ext, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
 // People load the downloaded repository folder itself, so the repository root is an extension too.
@@ -54,12 +55,13 @@ if (outDir === path.join(root, 'dist')) {
   const rootManifest = Object.assign({}, manifest, {
     background: { service_worker: at(manifest.background.service_worker) },
     content_scripts: manifest.content_scripts.map((c) => Object.assign({}, c, { js: c.js.map(at), css: c.css && c.css.map(at) })),
+    web_accessible_resources: manifest.web_accessible_resources.map((w) => Object.assign({}, w, { resources: w.resources.map(at) })),
   });
   fs.writeFileSync(path.join(root, 'manifest.json'), JSON.stringify(rootManifest, null, 2) + '\n');
 }
 fs.writeFileSync(path.join(ext, 'kitten-agent.js'), bundle);
 fs.writeFileSync(path.join(ext, 'agent.css'), css);
-for (const f of ['relay.js', 'background.js']) fs.copyFileSync(path.join(web, 'extension', f), path.join(ext, f));
+for (const f of ['relay.js', 'inject.js', 'background.js']) fs.copyFileSync(path.join(web, 'extension', f), path.join(ext, f));
 
 const raw = `https://raw.githubusercontent.com/${REPO}/main/dist/kitten-agent.user.js`;
 const header = [

@@ -17,6 +17,8 @@
 
 ### 方式一：浏览器扩展（Chrome / Edge）
 
+支持内核版本 88 及以上的 Chrome、Edge，以及 360、QQ 等国产浏览器的极速模式。如果提示「requires Google Chrome version … or greater」，说明浏览器内核太旧：先升级浏览器，或改用下面的油猴脚本。
+
 1. 下载本仓库：点 [这里](https://github.com/accumulatin/KittenAI-Web/archive/refs/heads/main.zip)（或页面上的 **Code → Download ZIP**），解压到一个固定的位置。之后不要删除或移动这个文件夹。
 2. 在地址栏打开 `chrome://extensions`（Edge 打开 `edge://extensions`），打开 **开发者模式**（Chrome 在右上角，Edge 在左侧栏）。
 3. 点 **加载已解压的扩展程序**，选择解压出来的 `KittenAI-Web-main` 文件夹，也就是里面能直接看到 `manifest.json` 的那一层。

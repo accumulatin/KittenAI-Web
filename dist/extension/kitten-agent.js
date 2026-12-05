@@ -1,7 +1,7 @@
-/* KittenAI 助手 网页版 v1.8.1 */
+/* KittenAI 助手 网页版 v1.8.2 */
 if (!(window.KittenAgent && window.KittenAgent.web)) {
 window.KittenAgent = window.KittenAgent || {};
-window.KittenAgent.version = '1.8.1';
+window.KittenAgent.version = '1.8.2';
 window.KittenAgent.web = true;
 (function () {
   'use strict';
