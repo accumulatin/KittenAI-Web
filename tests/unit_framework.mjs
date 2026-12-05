@@ -334,6 +334,62 @@ test('undo_edits all=true returns to the turn start; a failed delete leaves noth
   assert.equal(st.undo.length, 0);
 });
 
+function loadLlm(replyContent) {
+  const win = { KittenAgent: {} };
+  const sent = [];
+  const fetch = async (url, init) => {
+    sent.push(JSON.parse(init.body));
+    const sse = 'data: ' + JSON.stringify({ choices: [{ delta: { content: replyContent }, finish_reason: 'stop' }] }) + '\n\ndata: [DONE]\n\n';
+    let done = false;
+    return { ok: true, body: { getReader: () => ({ read: async () => (done ? { done: true } : ((done = true), { value: new TextEncoder().encode(sse), done: false })) }) } };
+  };
+  vm.runInNewContext(fs.readFileSync(path.resolve('src/llm.js'), 'utf8'), { window: win, console: { info() {} }, fetch, URL, TextDecoder, TextEncoder, Date });
+  return { llm: win.KittenAgent.llm, sent };
+}
+const pair = (c) => [c.name, JSON.parse(c.arguments)];
+const TOOLS = ['submit_plan', 'create_actor', 'read_scripts'].map((name) => ({ name, description: '', parameters: { type: 'object', properties: {} } }));
+
+test('tool calls written as <tool_call> text (as in the DeepSeek report) are recovered, even without the closing tag', () => {
+  const { llm } = loadLlm('');
+  const args = { intent: 'task', understanding: '做一个 8×8 的"翻牌"游戏', steps: [{ title: '画 {方块}', detail: 'a\\b' }], test: { seconds: 8, expect: [{ kind: 'errors' }] } };
+  const text = '我还在准备阶段，现在正式开工。\n\n<tool_call>{"name":"submit_plan","arguments":' + JSON.stringify(args) + '}';
+  const x = llm.extractTextCalls(text, TOOLS);
+  assert.ok(x, 'recovered');
+  assert.equal(x.calls.length, 1);
+  assert.equal(x.calls[0].name, 'submit_plan');
+  assert.deepEqual(JSON.parse(x.calls[0].arguments), args);
+  assert.equal(x.content, '我还在准备阶段，现在正式开工。');
+  assert.equal(llm.visibleText(text), '我还在准备阶段，现在正式开工。');
+  const two = llm.extractTextCalls('<tool_call>\n{"name": "read_scripts", "arguments": "{\\"entity\\":\\"猫\\"}"}\n</tool_call>\n<tool_call>{"name":"create_actor","arguments":{"name":"球"}}</tool_call>', TOOLS);
+  assert.deepEqual(Array.from(two.calls, pair), [['read_scripts', { entity: '猫' }], ['create_actor', { name: '球' }]]);
+  assert.equal(llm.extractTextCalls('<tool_call>{"name":"rm_rf","arguments":{}}</tool_call>', TOOLS), null, 'unknown tools are not invented');
+  assert.equal(llm.extractTextCalls('普通回答，提到 submit_plan 也没关系。', TOOLS), null);
+});
+
+test('DeepSeek special-token and DSML call formats are recovered; a "name" argument stays an argument', () => {
+  const { llm } = loadLlm('');
+  const v3 = llm.extractTextCalls('好的<｜tool▁calls▁begin｜><｜tool▁call▁begin｜>function<｜tool▁sep｜>create_actor\n```json\n{"name":"小猫","svg":"<svg/>"}\n```<｜tool▁call▁end｜><｜tool▁calls▁end｜>', TOOLS);
+  assert.equal(v3.content, '好的');
+  assert.deepEqual(Array.from(v3.calls, pair), [['create_actor', { name: '小猫', svg: '<svg/>' }]]);
+  const v31 = llm.extractTextCalls('<｜tool▁calls▁begin｜><｜tool▁call▁begin｜>read_scripts<｜tool▁sep｜>{"entity":"背景"}<｜tool▁call▁end｜><｜tool▁calls▁end｜>', TOOLS);
+  assert.deepEqual(Array.from(v31.calls, pair), [['read_scripts', { entity: '背景' }]]);
+  const dsml = llm.extractTextCalls('<｜DSML｜function_calls>\n<｜DSML｜invoke name="create_actor">\n<｜DSML｜parameter name="name" string="true">42</｜DSML｜parameter>\n<｜DSML｜parameter name="x" string="false">-30</｜DSML｜parameter>\n</｜DSML｜invoke>\n</｜DSML｜function_calls>', TOOLS);
+  assert.deepEqual(Array.from(dsml.calls, pair), [['create_actor', { name: '42', x: -30 }]]);
+});
+
+test('chat() turns a text-written call into a real call and does not echo the markup back in history', async () => {
+  const { llm, sent } = loadLlm('开始。<tool_call>{"name":"read_scripts","arguments":{"entity":"猫"}}</tool_call>');
+  const settings = { provider: 'openai', baseUrl: 'https://api.deepseek.com/v1', model: 'm' };
+  const history = [{ role: 'user', content: '做个游戏' }, { role: 'assistant', content: '我先计划。<tool_call>{"name":"submit_plan","arguments":{}}' }, { role: 'user', content: '你做到哪里了' }];
+  const r = await llm.chat(settings, { system: 's', messages: history, tools: TOOLS, toolChoice: 'auto' });
+  assert.equal(r.content, '开始。');
+  assert.deepEqual(Array.from(r.toolCalls, pair), [['read_scripts', { entity: '猫' }]]);
+  assert.equal(sent[0].messages[2].content, '我先计划。', 'old markup is stripped from history');
+  const fin = await llm.chat(settings, { system: 's', messages: history, tools: TOOLS, toolChoice: 'none' });
+  assert.equal(fin.toolCalls.length, 0, 'no calls run when tools are off');
+  assert.equal(fin.content, '开始。');
+});
+
 let failed = 0;
 for (const t of tests) {
   try { await t.fn(); console.log('PASS', t.name); } catch (e) { failed++; console.log('FAIL', t.name, '\n   ', e.message); }

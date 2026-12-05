@@ -1,7 +1,7 @@
-/* KittenAI 助手 网页版 v1.8.0 */
+/* KittenAI 助手 网页版 v1.8.1 */
 if (!(window.KittenAgent && window.KittenAgent.web)) {
 window.KittenAgent = window.KittenAgent || {};
-window.KittenAgent.version = '1.8.0';
+window.KittenAgent.version = '1.8.1';
 window.KittenAgent.web = true;
 (function () {
   'use strict';
@@ -2327,6 +2327,82 @@ window.KittenAgent.web = true;
   let idSeq = 0;
   const genId = () => 'call_' + Date.now().toString(36) + '_' + (idSeq++);
 
+  // Models sometimes write a call into the reply text instead of tool_calls (DeepSeek in long sessions, Hermes/Qwen-style templates).
+  const TEXT_CALL_START = /<(tool_call|function_call)>|<｜tool▁calls?▁begin｜>|<｜DSML｜function_calls>/;
+  function readJson(s, i) {
+    const open = s[i];
+    const close = open === '{' ? '}' : ']';
+    let depth = 0, str = false, esc = false;
+    for (let j = i; j < s.length; j++) {
+      const c = s[j];
+      if (str) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') str = false; continue; }
+      if (c === '"') str = true;
+      else if (c === open) depth++;
+      else if (c === close && --depth === 0) return { value: safeJson(s.slice(i, j + 1)), end: j + 1 };
+    }
+    return null;
+  }
+  function jsonAfter(s, from) {
+    const m = /[{[]/.exec(s.slice(from));
+    return m ? readJson(s, from + m.index) : null;
+  }
+  function asCall(o, names, knownName) {
+    if (!o || typeof o !== 'object') return null;
+    if (knownName) return names.has(knownName) ? { id: genId(), name: knownName, arguments: JSON.stringify(o) } : null;
+    const f = o.function && typeof o.function === 'object' ? o.function : o;
+    const name = f.name;
+    if (typeof name !== 'string' || !names.has(name)) return null;
+    let a = f.arguments != null ? f.arguments : f.parameters != null ? f.parameters : f.args != null ? f.args : f.input;
+    if (a == null) a = {};
+    return { id: genId(), name, arguments: typeof a === 'string' ? a : JSON.stringify(a) };
+  }
+  function visibleText(content) {
+    const s = String(content || '');
+    const m = TEXT_CALL_START.exec(s);
+    return m ? s.slice(0, m.index).trim() : s;
+  }
+  function extractTextCalls(content, tools) {
+    const names = new Set((tools || []).map((t) => t.name));
+    const s = String(content || '');
+    const start = names.size ? TEXT_CALL_START.exec(s) : null;
+    if (!start) return null;
+    const calls = [];
+    const tail = s.slice(start.index);
+    if (tail.startsWith('<｜DSML｜')) {
+      const inv = /<｜DSML｜invoke name="([^"]+)">([\s\S]*?)(?=<\/｜DSML｜invoke>|<｜DSML｜invoke |$)/g;
+      for (let m; (m = inv.exec(tail));) {
+        const args = {};
+        const par = /<｜DSML｜parameter name="([^"]+)"(?: string="(true|false)")?>([\s\S]*?)<\/｜DSML｜parameter>/g;
+        for (let p; (p = par.exec(m[2]));) {
+          const v = safeJson(p[3]);
+          args[p[1]] = p[2] === 'true' || v === null ? p[3] : v;
+        }
+        const c = asCall({ name: m[1], arguments: args }, names);
+        if (c) calls.push(c);
+      }
+    } else if (tail.startsWith('<｜tool')) {
+      const re = /<｜tool▁call▁begin｜>\s*(?:function<｜tool▁sep｜>([^\n<]+)|([^<]+?)<｜tool▁sep｜>)/g;
+      for (let m; (m = re.exec(tail));) {
+        const j = jsonAfter(tail, re.lastIndex);
+        const c = j && asCall(j.value, names, (m[1] || m[2]).trim());
+        if (c) calls.push(c);
+        if (j) re.lastIndex = j.end;
+      }
+    } else {
+      const re = /<(tool_call|function_call)>/g;
+      for (let m; (m = re.exec(tail));) {
+        const j = jsonAfter(tail, re.lastIndex);
+        if (!j) break;
+        for (const o of Array.isArray(j.value) ? j.value : [j.value]) {
+          const c = asCall(o, names);
+          if (c) calls.push(c);
+        }
+        re.lastIndex = j.end;
+      }
+    }
+    return calls.length ? { calls, content: s.slice(0, start.index).trim() } : null;
+  }
+
   // Neutral history format:
   //  {role:'user', content: string | [{type:'text',text}|{type:'image',url}]}
   //  {role:'assistant', content, reasoning, toolCalls:[{id,name,arguments}]}
@@ -2353,7 +2429,8 @@ window.KittenAgent.web = true;
           out.push({ role: 'user', content: parts.length === 1 && parts[0].type === 'text' ? parts[0].text : parts });
         }
       } else if (m.role === 'assistant') {
-        const msg = { role: 'assistant', content: m.content || (m.toolCalls && m.toolCalls.length ? null : '') };
+        const text = visibleText(m.content);
+        const msg = { role: 'assistant', content: text || (m.toolCalls && m.toolCalls.length ? null : '') };
         if (m.reasoning && sendReasoning && i > turnStart) msg.reasoning_content = m.reasoning;
         if (m.toolCalls && m.toolCalls.length) msg.tool_calls = m.toolCalls.map((t) => ({ id: t.id, type: 'function', function: { name: t.name, arguments: t.arguments || '{}' } }));
         out.push(msg);
@@ -2465,7 +2542,8 @@ window.KittenAgent.web = true;
         if (blocks.length) push('user', blocks);
       } else if (m.role === 'assistant') {
         const blocks = [];
-        if (m.content) blocks.push({ type: 'text', text: m.content });
+        const text = visibleText(m.content);
+        if (text) blocks.push({ type: 'text', text });
         for (const t of m.toolCalls || []) blocks.push({ type: 'tool_use', id: t.id, name: t.name, input: safeJson(t.arguments) || {} });
         if (!blocks.length) blocks.push({ type: 'text', text: '(继续)' });
         push('assistant', blocks);
@@ -2519,7 +2597,16 @@ window.KittenAgent.web = true;
 
   async function chat(settings, opts) {
     if (!settings.model) throw new LLMError('请先在设置中填写模型名称');
-    return settings.provider === 'anthropic' ? chatAnthropic(settings, opts) : chatOpenAI(settings, opts);
+    const r = await (settings.provider === 'anthropic' ? chatAnthropic(settings, opts) : chatOpenAI(settings, opts));
+    if (!r.toolCalls.length && opts.tools && opts.tools.length) {
+      const x = extractTextCalls(r.content, opts.tools);
+      if (x) {
+        console.info('[KittenAgent] recovered ' + x.calls.length + ' tool call(s) written as text');
+        r.content = x.content;
+        r.toolCalls = opts.toolChoice === 'none' ? [] : x.calls;
+      }
+    }
+    return r;
   }
 
   async function testConnection(settings) {
@@ -2528,7 +2615,7 @@ window.KittenAgent.web = true;
     return { ok: true, ms: Date.now() - t0, reply: (r.content || '').slice(0, 60) };
   }
 
-  KA.llm = { PRESETS, EFFORTS, chat, testConnection, LLMError };
+  KA.llm = { PRESETS, EFFORTS, chat, testConnection, LLMError, extractTextCalls, visibleText };
 })();
 ;
 (function () {
@@ -5644,7 +5731,7 @@ ${settings.customInstructions ? '\n## 用户的额外要求\n' + settings.custom
     let c = content || '';
     const think = /^\s*<think>([\s\S]*?)(<\/think>|$)/.exec(c);
     if (think) { el._reasoning = think[1]; c = c.slice(think[0].length); }
-    el._text.innerHTML = markdown(c);
+    el._text.innerHTML = markdown(KA.llm ? KA.llm.visibleText(c) : c);
     el._text.style.display = c.trim() ? '' : 'none';
   }
 

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         KittenAI 助手（源码编辑器 4.0 网页版）
 // @namespace    kitten-agent
-// @version      1.8.0
+// @version      1.8.1
 // @description  在 kitten4.codemao.cn 网页版编辑器里使用 AI 助手
 // @homepageURL  https://github.com/accumulatin/KittenAI-Web
 // @supportURL   https://github.com/accumulatin/KittenAI-Web/issues
@@ -19,10 +19,10 @@
   st.textContent = ".ka-panel {\n  --ka-bg: #ffffff;\n  --ka-text: #1f1f1f;\n  --ka-sub: #6b6b6b;\n  --ka-muted: #9b9b9b;\n  --ka-faint: #c4c4c4;\n  --ka-line: #ededed;\n  --ka-stroke: #e3e3e3;\n  --ka-hover: #f5f5f5;\n  --ka-add: #1a7f37;\n  --ka-del: #cf222e;\n  /* Above the editor's layout layers (<= 80) but below its dropdowns (90) and dialogs (100+). */\n  position: fixed; top: 0; right: 0; bottom: 0; z-index: 85;\n  display: none; flex-direction: column;\n  background: var(--ka-bg); color: var(--ka-text);\n  border-left: 1px solid var(--ka-line);\n  font: 13px/1.6 \"PingFang SC\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", system-ui, sans-serif;\n  box-sizing: border-box; user-select: text;\n}\n.ka-panel * { box-sizing: border-box; flex-shrink: 1; }\n/* The editor marks every element user-select: none; re-enable text selection inside the panel. */\n.ka-panel, .ka-panel * { -webkit-user-select: text; user-select: text; }\n.ka-panel button, .ka-panel button *, .ka-panel svg, .ka-header, .ka-input-bar, .ka-menu, .ka-menu *, .ka-rs, .ka-jump, .ka-user-tools, .ka-edit-bar,\n.ka-panel.resizing, .ka-panel.resizing * { -webkit-user-select: none; user-select: none; }\n.ka-panel.open { display: flex; }\n.ka-panel.floating { box-shadow: -6px 4px 24px rgba(0, 0, 0, .10); }\n.ka-panel ::selection { background: #cfe3ff; }\n.ka-rs { position: absolute; z-index: 6; display: none; }\n.ka-panel.free .ka-rs, .ka-resizer { display: block; }\n.ka-resizer { left: -3px; top: 0; bottom: 0; width: 6px; cursor: ew-resize; }\n.ka-resizer:hover { background: rgba(0, 0, 0, .08); }\n.ka-panel.free { border: 1px solid var(--ka-stroke); border-radius: 10px; box-shadow: 0 12px 40px rgba(0, 0, 0, .18); overflow: hidden; }\n.ka-panel.free .ka-resizer { left: 0; width: 5px; background: none; }\n.ka-rs-r { right: 0; top: 0; bottom: 0; width: 5px; cursor: ew-resize; }\n.ka-rs-t { top: 0; left: 0; right: 0; height: 4px; cursor: ns-resize; }\n.ka-rs-b { bottom: 0; left: 0; right: 0; height: 5px; cursor: ns-resize; }\n.ka-rs-tl, .ka-rs-tr, .ka-rs-bl, .ka-rs-br { width: 12px; height: 12px; z-index: 7; }\n.ka-rs-tl { top: 0; left: 0; cursor: nwse-resize; }\n.ka-rs-tr { top: 0; right: 0; cursor: nesw-resize; }\n.ka-rs-bl { bottom: 0; left: 0; cursor: nesw-resize; }\n.ka-rs-br { bottom: 0; right: 0; cursor: nwse-resize; }\n.ka-snap { position: fixed; top: 0; right: 0; bottom: 0; z-index: 84; background: rgba(255, 122, 47, .12); border-left: 2px solid rgba(255, 122, 47, .55); pointer-events: none; opacity: 0; transition: opacity .12s; }\n.ka-snap.show { opacity: 1; }\n\n.ka-header { display: flex; align-items: center; justify-content: space-between; height: 40px; padding: 0 6px 0 14px; flex: none; border-bottom: 1px solid var(--ka-line); }\n.ka-title { font-weight: 600; font-size: 13px; color: var(--ka-text); }\n.ka-actions { display: flex; gap: 0; color: var(--ka-muted); }\n.ka-icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; padding: 0; }\n.ka-icon-btn:hover { background: var(--ka-hover); color: var(--ka-text); }\n\n.ka-act { line-height: 22px; }\n.ka-act-head { display: flex; align-items: baseline; gap: 6px; min-width: 0; white-space: nowrap; overflow: hidden; border-radius: 4px; }\n.ka-expandable > .ka-act-head { cursor: pointer; }\n.ka-expandable > .ka-act-head:hover .ka-v { color: #000; }\n.ka-expandable > .ka-act-head:hover .ka-o { color: var(--ka-sub); }\n.ka-v { flex: none; font-weight: 600; color: #444; }\n.ka-o { flex: none; color: var(--ka-muted); max-width: 60%; overflow: hidden; text-overflow: ellipsis; }\n.ka-x { color: var(--ka-faint); overflow: hidden; text-overflow: ellipsis; min-width: 0; }\n.ka-t { flex: none; margin-left: auto; color: var(--ka-faint); font-size: 12px; }\n.ka-add { flex: none; color: var(--ka-add); font-variant-numeric: tabular-nums; }\n.ka-del { flex: none; color: var(--ka-del); font-variant-numeric: tabular-nums; margin-left: -2px; }\n.ka-fail { color: var(--ka-sub); font-weight: 600; flex: none; }\n.ka-error > .ka-act-head .ka-v { color: var(--ka-sub); }\n.ka-act-body { display: none; padding: 2px 0 6px 14px; color: var(--ka-sub); font-size: 12px; line-height: 1.6; }\n.ka-act.open > .ka-act-body { display: block; }\n.ka-pre { white-space: pre-wrap; word-break: break-word; max-height: 260px; overflow: auto; color: var(--ka-sub); }\n.ka-li { color: var(--ka-sub); overflow-wrap: anywhere; }\n.ka-chg { display: flex; flex-wrap: wrap; gap: 0 8px; align-items: baseline; }\n.ka-chg > * { min-width: 0; overflow-wrap: anywhere; }\n.ka-chg .ka-o { flex: 0 1 auto; color: var(--ka-text); max-width: none; }\n.ka-chg .ka-x { color: var(--ka-muted); }\n.ka-act.running > .ka-act-head .ka-v, .ka-status {\n  background: linear-gradient(90deg, #9b9b9b 0%, #9b9b9b 40%, #e2e2e2 50%, #9b9b9b 60%, #9b9b9b 100%);\n  background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;\n  animation: ka-shimmer 1.6s linear infinite;\n}\n@keyframes ka-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }\n.ka-think > .ka-act-head .ka-v { font-weight: 400; color: var(--ka-muted); }\n.ka-think > .ka-act-head .ka-o { color: var(--ka-faint); }\n.ka-sum { margin-top: 8px; padding: 4px 10px; border: 1px solid var(--ka-stroke); border-radius: 8px; }\n.ka-sum > .ka-act-head .ka-v { color: var(--ka-text); }\n.ka-sum > .ka-act-body { padding: 2px 0 4px; }\n.ka-acts { margin: 0; }\n.ka-work { margin: 8px 0 4px; }\n.ka-work-head { display: flex; align-items: center; gap: 6px; height: 24px; color: var(--ka-muted); cursor: pointer; white-space: nowrap; }\n.ka-work-head:hover { color: var(--ka-text); }\n.ka-work-t { flex: none; }\n.ka-work-n { flex: none; color: var(--ka-faint); }\n.ka-work-chev { flex: none; display: inline-flex; color: var(--ka-faint); transition: transform .18s; }\n.ka-work-head:hover .ka-work-chev, .ka-work-head:hover .ka-work-n { color: var(--ka-sub); }\n.ka-work-rule { flex: 1; min-width: 12px; height: 1px; background: var(--ka-line); }\n.ka-work.open > .ka-work-head { position: sticky; top: -12px; z-index: 1; background: var(--ka-bg); }\n.ka-work.open .ka-work-chev { transform: rotate(90deg); }\n.ka-work-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .2s ease; }\n.ka-work.open > .ka-work-body { grid-template-rows: 1fr; }\n.ka-work-in { min-height: 0; overflow: hidden; visibility: hidden; transition: visibility 0s .2s; }\n.ka-work.open .ka-work-in { padding-top: 4px; visibility: visible; transition: none; }\n\n.ka-todos { flex: none; padding: 6px 14px; border-bottom: 1px solid var(--ka-line); max-height: 220px; overflow: auto; }\n.ka-plan > .ka-act-head .ka-v { color: var(--ka-text); }\n.ka-plan > .ka-act-body { margin: 4px 0 2px; padding: 8px 10px; border: 1px solid var(--ka-stroke); border-radius: 8px; }\n.ka-plan > .ka-act-body > .ka-pre { margin-bottom: 4px; }\n.ka-step { display: flex; align-items: flex-start; gap: 8px; padding: 1px 0; color: var(--ka-sub); }\n.ka-step-t { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }\n.ka-radio { flex: none; width: 14px; height: 14px; margin-top: 3px; border: 1.5px solid var(--ka-faint); border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: #fff; }\n.ka-step-in_progress { color: var(--ka-text); font-weight: 600; }\n.ka-step-in_progress .ka-radio { border-color: var(--ka-text); }\n.ka-step-done { color: var(--ka-muted); }\n.ka-step-done .ka-radio { background: var(--ka-sub); border-color: var(--ka-sub); }\n.ka-step-failed .ka-radio { border-color: var(--ka-sub); border-style: dashed; }\n.ka-step-skipped { color: var(--ka-faint); }\n\n.ka-body { flex: 1; overflow-y: auto; padding: 12px 14px 6px; }\n.ka-welcome { display: none; }\n.ka-msg { margin: 0 0 10px; }\n.ka-user { margin-top: 18px; }\n.ka-list > .ka-user:first-child { margin-top: 0; }\n.ka-user-text { background: #f2f2f2; border-radius: 10px; padding: 8px 12px; color: var(--ka-text); white-space: pre-wrap; word-break: break-word; cursor: text; border: 1px solid transparent; }\n.ka-user-text:hover { border-color: var(--ka-stroke); }\n.ka-user > .ka-x { padding: 2px 12px 0; }\n.ka-user { position: relative; }\n.ka-user-tools { display: flex; justify-content: flex-end; gap: 0; height: 22px; margin: 1px -4px -6px 0; color: var(--ka-faint); opacity: 0; transition: opacity .12s; }\n.ka-user:hover .ka-user-tools { opacity: 1; }\n.ka-user-tools .ka-icon-btn { width: 24px; height: 22px; }\n.ka-panel.busy .ka-user-edit { display: none; }\n.ka-panel.busy .ka-user-text { cursor: auto; }\n.ka-panel.busy .ka-user-text:hover { border-color: transparent; }\n.ka-edit { border: 1px solid #b8b8b8; border-radius: 10px; padding: 8px 10px 6px 12px; background: #fff; }\n.ka-edit-input { display: block; width: 100%; border: 0; outline: 0; resize: none; font: inherit; line-height: 1.5; padding: 0; background: transparent; color: var(--ka-text); max-height: 240px; }\n.ka-edit-bar { display: flex; align-items: center; gap: 6px; margin-top: 6px; }\n.ka-edit-hint { flex: 1; min-width: 0; font-size: 12px; color: var(--ka-muted); }\n.ka-edit-bar .ka-btn { padding: 1px 12px; font-size: 12px; }\n.ka-edit-bar .ka-btn:disabled { opacity: .5; cursor: default; }\n.ka-ctx { min-width: 140px; }\n.ka-menu-hint { flex: none; font-size: 11px; color: var(--ka-faint); }\n.ka-asst { margin-bottom: 4px; }\n.ka-text { word-break: break-word; color: var(--ka-text); margin: 2px 0 4px; }\n.ka-text p { margin: 0 0 6px; }\n.ka-text ul, .ka-text ol { margin: 2px 0 8px; padding-left: 20px; }\n.ka-text code { background: var(--ka-hover); border-radius: 3px; padding: 0 4px; font-family: Consolas, \"Cascadia Mono\", monospace; font-size: 12px; }\n.ka-text a { color: var(--ka-text); text-decoration: underline; }\n.ka-text b { font-weight: 600; }\n.ka-h1, .ka-h2 { font-size: 14px; font-weight: 600; margin: 8px 0 4px; }\n.ka-h3, .ka-h4 { font-weight: 600; margin: 6px 0 2px; }\n.ka-code { color: var(--ka-sub); font: 11.5px/1.5 Consolas, \"Cascadia Mono\", monospace; white-space: pre-wrap; word-break: break-all; max-height: 260px; overflow: auto; margin: 4px 0; padding-left: 10px; border-left: 2px solid var(--ka-line); }\n.ka-note .ka-text { color: var(--ka-muted); }\n.ka-sys { color: var(--ka-muted); font-size: 12px; }\n.ka-sys-err { color: var(--ka-text); white-space: pre-wrap; }\n.ka-shots { display: flex; gap: 6px; margin-top: 4px; }\n.ka-shot { height: 110px; border-radius: 4px; cursor: zoom-in; background: #fafafa; }\n.ka-approve { display: flex; align-items: baseline; gap: 10px; padding: 0 0 4px 14px; }\n.ka-lightbox { position: absolute; inset: 0; background: rgba(0, 0, 0, .55); display: flex; align-items: center; justify-content: center; z-index: 10; cursor: zoom-out; }\n.ka-lightbox img { max-width: 92%; max-height: 92%; border-radius: 6px; background: #fff; }\n.ka-link { border: 0; background: none; color: var(--ka-muted); cursor: pointer; font: inherit; font-size: 12px; padding: 0; }\n.ka-link:hover { color: var(--ka-text); text-decoration: underline; }\n.ka-link-strong { color: var(--ka-text); font-weight: 600; }\n.ka-act-body .ka-link { margin-top: 4px; }\n\n.ka-composer { position: relative; flex: none; padding: 6px 12px 10px; background: var(--ka-bg); }\n.ka-jump { position: absolute; top: -40px; left: 50%; transform: translateX(-50%); width: 30px; height: 30px; border: 0; border-radius: 50%; background: #fff; color: var(--ka-sub); box-shadow: 0 1px 4px rgba(0, 0, 0, .16); cursor: pointer; display: none; align-items: center; justify-content: center; padding: 0; z-index: 2; }\n.ka-jump.show { display: inline-flex; }\n.ka-jump:hover { color: var(--ka-text); box-shadow: 0 1px 6px rgba(0, 0, 0, .22); }\n.ka-status { font-size: 12px; padding: 0 2px 4px; }\n.ka-queue { display: flex; flex-direction: column; margin: 0 0 6px; padding: 3px 4px 3px 10px; border: 1px solid var(--ka-stroke); border-radius: 10px; background: #fafafa; max-height: 132px; overflow-y: auto; }\n.ka-q { display: flex; align-items: center; gap: 8px; min-height: 24px; font-size: 12px; }\n.ka-q-tag { flex: none; color: var(--ka-faint); }\n.ka-q-now .ka-q-tag { color: var(--ka-text); font-weight: 600; }\n.ka-q-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ka-text); }\n.ka-q .ka-icon-btn { flex: none; width: 22px; height: 22px; color: var(--ka-faint); }\n.ka-q .ka-icon-btn:hover { color: var(--ka-text); background: #eee; }\n.ka-q .ka-icon-btn svg { width: 13px; height: 13px; }\n.ka-input-wrap { display: flex; flex-direction: column; border: 1px solid #e2e2e2; border-radius: 12px; padding: 8px 8px 6px 12px; background: #fff; cursor: text; }\n.ka-input-wrap:focus-within { border-color: #b8b8b8; }\n.ka-input { width: 100%; border: 0; outline: 0; resize: none; font: inherit; line-height: 1.5; padding: 0; height: 40px; max-height: 200px; background: transparent; color: var(--ka-text); }\n.ka-input::placeholder { color: var(--ka-faint); }\n.ka-input-bar { display: flex; align-items: center; gap: 2px; margin: 4px 0 0 -6px; cursor: default; }\n.ka-input-gap { flex: 1; }\n.ka-pick { display: inline-flex; align-items: center; gap: 4px; height: 26px; min-width: 0; max-width: 190px; padding: 0 6px 0 8px; border: 0; border-radius: 7px; background: transparent; color: var(--ka-sub); font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }\n.ka-pick:hover, .ka-pick.open { background: var(--ka-hover); color: var(--ka-text); }\n.ka-pick-label { overflow: hidden; text-overflow: ellipsis; }\n.ka-pick-pre { color: var(--ka-faint); }\n.ka-pick-caret { display: inline-flex; color: var(--ka-faint); transition: transform .12s; }\n.ka-pick.open .ka-pick-caret { transform: rotate(180deg); }\n.ka-send { flex: none; width: 28px; height: 28px; border: 0; border-radius: 50%; background: #1f1f1f; color: #fff; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }\n.ka-send svg { width: 14px; height: 14px; }\n.ka-send:hover { background: #000; }\n.ka-menu { position: absolute; z-index: 30; min-width: 170px; max-width: 280px; padding: 4px; background: #fff; border: 1px solid var(--ka-stroke); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, .10); }\n.ka-menu-title { padding: 4px 8px 2px; font-size: 11px; color: var(--ka-faint); }\n.ka-menu-item { display: flex; align-items: center; gap: 10px; padding: 5px 8px; border-radius: 6px; cursor: pointer; color: var(--ka-sub); }\n.ka-menu-item:hover { background: var(--ka-hover); color: var(--ka-text); }\n.ka-menu-item.active { color: var(--ka-text); font-weight: 600; }\n.ka-menu-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n.ka-menu-check { flex: none; width: 12px; display: inline-flex; color: var(--ka-text); }\n.ka-menu-sep { height: 1px; margin: 4px 6px; background: var(--ka-line); }\n\n.ka-btn { border: 1px solid #dedede; background: #fff; color: var(--ka-text); border-radius: 6px; padding: 3px 14px; font: inherit; cursor: pointer; }\n.ka-btn:hover { border-color: #b8b8b8; }\n.ka-btn-primary { background: #1f1f1f; border-color: #1f1f1f; color: #fff; }\n.ka-btn-primary:hover { background: #000; }\n.ka-page { position: absolute; inset: 0; background: var(--ka-bg); display: flex; flex-direction: column; z-index: 5; }\n.ka-page-head { display: flex; align-items: center; justify-content: space-between; height: 40px; padding: 0 6px 0 14px; border-bottom: 1px solid var(--ka-line); font-size: 13px; flex: none; }\n.ka-page-head b { font-weight: 600; flex: none; }\n.ka-page-title { display: flex; align-items: baseline; gap: 8px; min-width: 0; }\n.ka-page-sub { font-size: 12px; color: var(--ka-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n.ka-page-body { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 8px 14px 14px; }\n.ka-page-foot { flex: none; display: flex; justify-content: flex-end; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--ka-line); }\n.ka-sec { font-weight: 600; margin: 14px 0 4px; color: var(--ka-text); }\n.ka-field { display: flex; flex-direction: column; margin: 8px 0; }\n.ka-field-l { font-size: 12px; color: var(--ka-sub); margin-bottom: 3px; }\n.ka-field input[type=text], .ka-field input[type=password], .ka-field input[type=number], .ka-field select, .ka-field textarea {\n  width: 100%; border: 1px solid #e2e2e2; border-radius: 6px; padding: 5px 8px; font: inherit; background: #fff; color: var(--ka-text); outline: 0;\n}\n.ka-field input:focus, .ka-field select:focus, .ka-field textarea:focus { border-color: #b8b8b8; }\n.ka-row { display: flex; align-items: center; gap: 4px; }\n.ka-row > input { flex: 1; min-width: 0; }\n.ka-row > .ka-icon-btn { flex: none; }\n.ka-row-gap { gap: 10px; margin: 8px 0; }\n.ka-row-gap > .ka-btn { flex: none; white-space: nowrap; }\n.ka-row-gap > .ka-hint { flex: 1; min-width: 0; margin-top: 0; }\n.ka-secret { -webkit-text-security: disc; }\n.ka-check { display: flex; align-items: center; gap: 6px; margin: 8px 0; cursor: pointer; }\n.ka-hint { font-size: 12px; color: var(--ka-muted); margin-top: 3px; word-break: break-all; }\n.ka-ok { color: var(--ka-text); }\n.ka-bad { color: var(--ka-sub); }\n.ka-muted { color: var(--ka-muted); font-weight: 400; }\n.ka-empty { color: var(--ka-muted); padding: 20px 0; }\n.ka-models .ka-empty { padding: 6px 0; }\n.ka-model-row { display: flex; align-items: center; gap: 2px; padding: 4px 4px 4px 8px; border-radius: 6px; margin: 0 -8px 2px; }\n.ka-model-row:hover { background: var(--ka-hover); }\n.ka-model-info { flex: 1; min-width: 0; cursor: pointer; }\n.ka-model-n { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n.ka-model-m { font-size: 12px; color: var(--ka-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n.ka-model-row .ka-icon-btn { color: var(--ka-muted); }\n.ka-model-row.off .ka-model-n { color: var(--ka-muted); }\n.ka-add-model { margin: 4px 0; }\n.ka-hist { position: relative; padding: 6px 36px 6px 8px; border-radius: 6px; margin: 0 -8px 2px; cursor: pointer; }\n.ka-hist:hover, .ka-hist.active { background: var(--ka-hover); }\n.ka-hist-t { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n.ka-hist-m { font-size: 12px; color: var(--ka-muted); }\n.ka-hist-del { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); color: var(--ka-faint); }\n.ka-hist-del:hover { color: var(--ka-text); }\n.ka-toast { position: absolute; left: 50%; bottom: 110px; transform: translateX(-50%); background: rgba(30, 30, 30, .9); color: #fff; padding: 5px 14px; border-radius: 16px; font-size: 12px; z-index: 20; white-space: nowrap; }\n\n.ka-toggle { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 12px; margin-right: 12px; border-radius: 6px; background: rgba(255, 255, 255, .95); color: #ff6a1a; font: 600 14px \"PingFang SC\", \"Microsoft YaHei\", sans-serif; cursor: pointer; user-select: none; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }\n.ka-toggle:hover { background: #fff; transform: translateY(-1px); }\n.ka-toggle.active { background: #fff1e6; box-shadow: inset 0 0 0 2px #fff; }\n.ka-toggle-float { position: fixed; right: 18px; bottom: 18px; z-index: 84; height: 40px; border-radius: 20px; background: #ff7a2f; color: #fff; box-shadow: 0 4px 14px rgba(255, 122, 47, .4); }\nhtml.ka-docked body { position: relative; }\n";
   document.head.appendChild(st);
 })();
-/* KittenAI 助手 网页版 v1.8.0 */
+/* KittenAI 助手 网页版 v1.8.1 */
 if (!(window.KittenAgent && window.KittenAgent.web)) {
 window.KittenAgent = window.KittenAgent || {};
-window.KittenAgent.version = '1.8.0';
+window.KittenAgent.version = '1.8.1';
 window.KittenAgent.web = true;
 (function () {
   'use strict';
@@ -2348,6 +2348,82 @@ window.KittenAgent.web = true;
   let idSeq = 0;
   const genId = () => 'call_' + Date.now().toString(36) + '_' + (idSeq++);
 
+  // Models sometimes write a call into the reply text instead of tool_calls (DeepSeek in long sessions, Hermes/Qwen-style templates).
+  const TEXT_CALL_START = /<(tool_call|function_call)>|<｜tool▁calls?▁begin｜>|<｜DSML｜function_calls>/;
+  function readJson(s, i) {
+    const open = s[i];
+    const close = open === '{' ? '}' : ']';
+    let depth = 0, str = false, esc = false;
+    for (let j = i; j < s.length; j++) {
+      const c = s[j];
+      if (str) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') str = false; continue; }
+      if (c === '"') str = true;
+      else if (c === open) depth++;
+      else if (c === close && --depth === 0) return { value: safeJson(s.slice(i, j + 1)), end: j + 1 };
+    }
+    return null;
+  }
+  function jsonAfter(s, from) {
+    const m = /[{[]/.exec(s.slice(from));
+    return m ? readJson(s, from + m.index) : null;
+  }
+  function asCall(o, names, knownName) {
+    if (!o || typeof o !== 'object') return null;
+    if (knownName) return names.has(knownName) ? { id: genId(), name: knownName, arguments: JSON.stringify(o) } : null;
+    const f = o.function && typeof o.function === 'object' ? o.function : o;
+    const name = f.name;
+    if (typeof name !== 'string' || !names.has(name)) return null;
+    let a = f.arguments != null ? f.arguments : f.parameters != null ? f.parameters : f.args != null ? f.args : f.input;
+    if (a == null) a = {};
+    return { id: genId(), name, arguments: typeof a === 'string' ? a : JSON.stringify(a) };
+  }
+  function visibleText(content) {
+    const s = String(content || '');
+    const m = TEXT_CALL_START.exec(s);
+    return m ? s.slice(0, m.index).trim() : s;
+  }
+  function extractTextCalls(content, tools) {
+    const names = new Set((tools || []).map((t) => t.name));
+    const s = String(content || '');
+    const start = names.size ? TEXT_CALL_START.exec(s) : null;
+    if (!start) return null;
+    const calls = [];
+    const tail = s.slice(start.index);
+    if (tail.startsWith('<｜DSML｜')) {
+      const inv = /<｜DSML｜invoke name="([^"]+)">([\s\S]*?)(?=<\/｜DSML｜invoke>|<｜DSML｜invoke |$)/g;
+      for (let m; (m = inv.exec(tail));) {
+        const args = {};
+        const par = /<｜DSML｜parameter name="([^"]+)"(?: string="(true|false)")?>([\s\S]*?)<\/｜DSML｜parameter>/g;
+        for (let p; (p = par.exec(m[2]));) {
+          const v = safeJson(p[3]);
+          args[p[1]] = p[2] === 'true' || v === null ? p[3] : v;
+        }
+        const c = asCall({ name: m[1], arguments: args }, names);
+        if (c) calls.push(c);
+      }
+    } else if (tail.startsWith('<｜tool')) {
+      const re = /<｜tool▁call▁begin｜>\s*(?:function<｜tool▁sep｜>([^\n<]+)|([^<]+?)<｜tool▁sep｜>)/g;
+      for (let m; (m = re.exec(tail));) {
+        const j = jsonAfter(tail, re.lastIndex);
+        const c = j && asCall(j.value, names, (m[1] || m[2]).trim());
+        if (c) calls.push(c);
+        if (j) re.lastIndex = j.end;
+      }
+    } else {
+      const re = /<(tool_call|function_call)>/g;
+      for (let m; (m = re.exec(tail));) {
+        const j = jsonAfter(tail, re.lastIndex);
+        if (!j) break;
+        for (const o of Array.isArray(j.value) ? j.value : [j.value]) {
+          const c = asCall(o, names);
+          if (c) calls.push(c);
+        }
+        re.lastIndex = j.end;
+      }
+    }
+    return calls.length ? { calls, content: s.slice(0, start.index).trim() } : null;
+  }
+
   // Neutral history format:
   //  {role:'user', content: string | [{type:'text',text}|{type:'image',url}]}
   //  {role:'assistant', content, reasoning, toolCalls:[{id,name,arguments}]}
@@ -2374,7 +2450,8 @@ window.KittenAgent.web = true;
           out.push({ role: 'user', content: parts.length === 1 && parts[0].type === 'text' ? parts[0].text : parts });
         }
       } else if (m.role === 'assistant') {
-        const msg = { role: 'assistant', content: m.content || (m.toolCalls && m.toolCalls.length ? null : '') };
+        const text = visibleText(m.content);
+        const msg = { role: 'assistant', content: text || (m.toolCalls && m.toolCalls.length ? null : '') };
         if (m.reasoning && sendReasoning && i > turnStart) msg.reasoning_content = m.reasoning;
         if (m.toolCalls && m.toolCalls.length) msg.tool_calls = m.toolCalls.map((t) => ({ id: t.id, type: 'function', function: { name: t.name, arguments: t.arguments || '{}' } }));
         out.push(msg);
@@ -2486,7 +2563,8 @@ window.KittenAgent.web = true;
         if (blocks.length) push('user', blocks);
       } else if (m.role === 'assistant') {
         const blocks = [];
-        if (m.content) blocks.push({ type: 'text', text: m.content });
+        const text = visibleText(m.content);
+        if (text) blocks.push({ type: 'text', text });
         for (const t of m.toolCalls || []) blocks.push({ type: 'tool_use', id: t.id, name: t.name, input: safeJson(t.arguments) || {} });
         if (!blocks.length) blocks.push({ type: 'text', text: '(继续)' });
         push('assistant', blocks);
@@ -2540,7 +2618,16 @@ window.KittenAgent.web = true;
 
   async function chat(settings, opts) {
     if (!settings.model) throw new LLMError('请先在设置中填写模型名称');
-    return settings.provider === 'anthropic' ? chatAnthropic(settings, opts) : chatOpenAI(settings, opts);
+    const r = await (settings.provider === 'anthropic' ? chatAnthropic(settings, opts) : chatOpenAI(settings, opts));
+    if (!r.toolCalls.length && opts.tools && opts.tools.length) {
+      const x = extractTextCalls(r.content, opts.tools);
+      if (x) {
+        console.info('[KittenAgent] recovered ' + x.calls.length + ' tool call(s) written as text');
+        r.content = x.content;
+        r.toolCalls = opts.toolChoice === 'none' ? [] : x.calls;
+      }
+    }
+    return r;
   }
 
   async function testConnection(settings) {
@@ -2549,7 +2636,7 @@ window.KittenAgent.web = true;
     return { ok: true, ms: Date.now() - t0, reply: (r.content || '').slice(0, 60) };
   }
 
-  KA.llm = { PRESETS, EFFORTS, chat, testConnection, LLMError };
+  KA.llm = { PRESETS, EFFORTS, chat, testConnection, LLMError, extractTextCalls, visibleText };
 })();
 ;
 (function () {
@@ -5665,7 +5752,7 @@ ${settings.customInstructions ? '\n## 用户的额外要求\n' + settings.custom
     let c = content || '';
     const think = /^\s*<think>([\s\S]*?)(<\/think>|$)/.exec(c);
     if (think) { el._reasoning = think[1]; c = c.slice(think[0].length); }
-    el._text.innerHTML = markdown(c);
+    el._text.innerHTML = markdown(KA.llm ? KA.llm.visibleText(c) : c);
     el._text.style.display = c.trim() ? '' : 'none';
   }
 

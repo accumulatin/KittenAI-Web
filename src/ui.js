@@ -444,7 +444,7 @@
     let c = content || '';
     const think = /^\s*<think>([\s\S]*?)(<\/think>|$)/.exec(c);
     if (think) { el._reasoning = think[1]; c = c.slice(think[0].length); }
-    el._text.innerHTML = markdown(c);
+    el._text.innerHTML = markdown(KA.llm ? KA.llm.visibleText(c) : c);
     el._text.style.display = c.trim() ? '' : 'none';
   }
 
