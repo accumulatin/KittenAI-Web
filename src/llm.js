@@ -3,16 +3,17 @@
   const KA = (window.KittenAgent = window.KittenAgent || {});
   const nodeRequire = typeof window.require === 'function' ? window.require : null;
 
+  // context: 该服务商常见模型的最大输入（上下文窗口）tokens，作为「编辑模型」里的默认值，可单独改。
   const PRESETS = [
-    { id: 'deepseek', name: 'DeepSeek', provider: 'openai', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-flash', vision: true },
-    { id: 'qwen', name: '通义千问 (阿里云百炼)', provider: 'openai', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus', vision: false },
-    { id: 'kimi', name: 'Kimi (月之暗面)', provider: 'openai', baseUrl: 'https://api.moonshot.cn/v1', model: 'kimi-k2-0905-preview', vision: false },
-    { id: 'glm', name: '智谱 GLM', provider: 'openai', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4.6', vision: false },
-    { id: 'siliconflow', name: '硅基流动 SiliconFlow', provider: 'openai', baseUrl: 'https://api.siliconflow.cn/v1', model: 'deepseek-ai/DeepSeek-V3', vision: false },
+    { id: 'deepseek', name: 'DeepSeek', provider: 'openai', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-flash', vision: true, context: 65536 },
+    { id: 'qwen', name: '通义千问 (阿里云百炼)', provider: 'openai', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus', vision: false, context: 131072 },
+    { id: 'kimi', name: 'Kimi (月之暗面)', provider: 'openai', baseUrl: 'https://api.moonshot.cn/v1', model: 'kimi-k2-0905-preview', vision: false, context: 131072 },
+    { id: 'glm', name: '智谱 GLM', provider: 'openai', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4.6', vision: false, context: 131072 },
+    { id: 'siliconflow', name: '硅基流动 SiliconFlow', provider: 'openai', baseUrl: 'https://api.siliconflow.cn/v1', model: 'deepseek-ai/DeepSeek-V3', vision: false, context: 65536 },
     { id: 'doubao', name: '火山方舟 (豆包)', provider: 'openai', baseUrl: 'https://ark.cn-beijing.volces.com/api/v3', model: '', vision: true },
-    { id: 'openai', name: 'OpenAI', provider: 'openai', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4.1', vision: true },
-    { id: 'anthropic', name: 'Anthropic Claude', provider: 'anthropic', baseUrl: 'https://api.anthropic.com', model: 'claude-sonnet-4-5', vision: true },
-    { id: 'openrouter', name: 'OpenRouter', provider: 'openai', baseUrl: 'https://openrouter.ai/api/v1', model: 'anthropic/claude-sonnet-4.5', vision: true },
+    { id: 'openai', name: 'OpenAI', provider: 'openai', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4.1', vision: true, context: 1048576 },
+    { id: 'anthropic', name: 'Anthropic Claude', provider: 'anthropic', baseUrl: 'https://api.anthropic.com', model: 'claude-sonnet-4-5', vision: true, context: 200000 },
+    { id: 'openrouter', name: 'OpenRouter', provider: 'openai', baseUrl: 'https://openrouter.ai/api/v1', model: 'anthropic/claude-sonnet-4.5', vision: true, context: 200000 },
     { id: 'ollama', name: 'Ollama (本地)', provider: 'openai', baseUrl: 'http://127.0.0.1:11434/v1', model: 'qwen2.5-coder:14b', vision: false },
     { id: 'custom', name: '自定义 (OpenAI 兼容)', provider: 'openai', baseUrl: '', model: '', vision: false },
   ];

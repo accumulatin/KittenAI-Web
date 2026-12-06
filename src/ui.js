@@ -112,6 +112,12 @@
   const nameMap = () => { try { return Bm().nameMaps(); } catch (e) { return {}; } };
   const currentName = () => { try { const br = Bm(); const e = br.entityById(br.currentEntityId()); return e ? e.obj.name : ''; } catch (e) { return ''; } };
   const sec = (ms) => Math.max(1, Math.round(ms / 1000)) + '秒';
+  const ctxFmt = (n) => {
+    n = Number(n) || 0;
+    if (!n) return '';
+    if (n >= 1000000) return (Math.round(n / 100000) / 10).toString().replace(/\.0$/, '') + 'M';
+    return (Math.round(n / 100) / 10).toString().replace(/\.0$/, '') + 'k';
+  };
 
   function sumChanges(changes) {
     const s = { added: 0, removed: 0, modified: 0 };
@@ -983,7 +989,7 @@
     const presets = KA.llm.PRESETS;
     const isNew = !model;
     const p0 = presets[0];
-    const m = Object.assign({ id: A().newModelId(), name: '', preset: p0.id, provider: p0.provider, baseUrl: p0.baseUrl, apiKey: '', model: p0.model, vision: p0.vision }, model || {});
+    const m = Object.assign({ id: A().newModelId(), name: '', preset: p0.id, provider: p0.provider, baseUrl: p0.baseUrl, apiKey: '', model: p0.model, vision: p0.vision, context: p0.context || '' }, model || {});
     const f = {};
     f.name = h('input', { type: 'text', value: m.name });
     f.preset = h('select', {}, presets.map((p) => h('option', { value: p.id, selected: p.id === m.preset }, p.name)));
@@ -993,6 +999,7 @@
     f.apiKey = h('input', { type: 'text', class: 'ka-secret', value: m.apiKey || '', autocomplete: 'off', spellcheck: 'false', 'data-lpignore': 'true', 'data-form-type': 'other' });
     const keyToggle = h('button', { class: 'ka-icon-btn', type: 'button', html: ICONS.eye, title: '显示/隐藏', onclick: () => f.apiKey.classList.toggle('ka-secret') });
     f.model = h('input', { type: 'text', value: m.model || '' });
+    f.context = h('input', { type: 'number', value: m.context || '', min: 1000, step: 1000 });
     f.vision = h('input', { type: 'checkbox', checked: !!m.vision });
     f.show = h('input', { type: 'checkbox', checked: !m.hideInPicker });
     f.preset.addEventListener('change', () => {
@@ -1001,10 +1008,12 @@
       f.baseUrl.value = p.baseUrl;
       f.model.value = p.model;
       f.vision.checked = p.vision;
+      f.context.value = p.context || '';
     });
     const collect = () => ({
       id: m.id, name: f.name.value.trim() || f.model.value.trim(), preset: f.preset.value, provider: f.provider.value,
-      baseUrl: f.baseUrl.value.trim(), apiKey: f.apiKey.value.trim(), model: f.model.value.trim(), vision: f.vision.checked,
+      baseUrl: f.baseUrl.value.trim(), apiKey: f.apiKey.value.trim(), model: f.model.value.trim(), context: f.context.value.trim(),
+      vision: f.vision.checked,
       hideInPicker: !f.show.checked,
     });
     const testOut = h('span', { class: 'ka-hint' });
@@ -1036,6 +1045,7 @@
       field('Base URL', f.baseUrl),
       field('API Key', h('div', { class: 'ka-row' }, f.apiKey, keyToggle)),
       field('模型 ID', f.model),
+      field('上下文窗口（最大输入）', h('div', {}, f.context, h('div', { class: 'ka-hint' }, '该模型能接受的输入 token 上限，用于决定何时压缩上下文；留空按服务商默认'))),
       h('label', { class: 'ka-check' }, f.vision, ' 支持图片输入'),
       h('label', { class: 'ka-check' }, f.show, ' 在对话框的模型列表中显示'),
       h('div', { class: 'ka-row ka-row-gap' }, h('button', { class: 'ka-btn', type: 'button', onclick: test }, '测试连接'), testOut));
@@ -1055,7 +1065,7 @@
         modelList.appendChild(h('div', { class: 'ka-model-row' + (m.hideInPicker ? ' off' : '') },
           h('div', { class: 'ka-model-info', onclick: () => openModelEditor(m, renderModels) },
             h('div', { class: 'ka-model-n' }, m.name || m.model),
-            h('div', { class: 'ka-model-m' }, m.model + (m.vision ? ' · 图片' : '') + (m.hideInPicker ? ' · 不在对话框显示' : ''))),
+            h('div', { class: 'ka-model-m' }, m.model + (m.vision ? ' · 图片' : '') + (ctxFmt(m.context) ? ' · 上下文 ' + ctxFmt(m.context) : '') + (m.hideInPicker ? ' · 不在对话框显示' : ''))),
           h('button', { class: 'ka-icon-btn', title: m.hideInPicker ? '在对话框的模型列表中显示' : '在对话框的模型列表中隐藏', html: m.hideInPicker ? ICONS.eyeOff : ICONS.eye, onclick: () => {
             const c = A().loadSettings();
             const x = c.models.find((y) => y.id === m.id);
@@ -1082,12 +1092,14 @@
     f.approval = h('select', {}, [['auto', '全自动执行'], ['ask_destructive', '删除/替换前确认'], ['ask_all', '每次修改前确认']].map(([v, t]) => h('option', { value: v, selected: s.approval === v }, t)));
     f.busySend = h('select', {}, [['queue', '排队，等当前任务完成后发送'], ['interrupt', '打断当前任务，立即发送']].map(([v, t]) => h('option', { value: v, selected: s.busySend === v }, t)));
     f.maxSteps = h('input', { type: 'number', value: s.maxSteps, min: 1, max: 200 });
+    f.contextBudget = h('input', { type: 'number', value: s.contextBudget || '', min: 1000, step: 1000 });
     f.compactMode = h('select', {}, [['smart', '智能压缩（由模型总结较早的对话）'], ['rule', '规则压缩（省略较早的工具输出和过程）']].map(([v, t]) => h('option', { value: v, selected: (s.compactMode || 'smart') === v }, t)));
     f.customInstructions = h('textarea', { rows: 3 }, s.customInstructions || '');
     f.autoSave = h('input', { type: 'checkbox', checked: s.autoSave !== false });
     const collect = () => ({
       autoSave: f.autoSave.checked,
       temperature: f.temperature.value.trim(), maxTokens: f.maxTokens.value.trim(), proxy: f.proxy.value.trim(), approval: f.approval.value, maxSteps: Number(f.maxSteps.value) || 60,
+      contextBudget: f.contextBudget.value.trim(),
       customInstructions: f.customInstructions.value, busySend: f.busySend.value, compactMode: f.compactMode.value,
     });
     const save = () => {
@@ -1110,6 +1122,7 @@
         h('div', { class: 'ka-sec' }, '高级'),
         field('温度', f.temperature),
         field('最大输出 tokens', f.maxTokens),
+        field('上下文窗口（最大输入）', h('div', {}, f.contextBudget, h('div', { class: 'ka-hint' }, '模型能接受的输入 token 上限，对话超过它就开始压缩；单个模型可在「编辑模型」里单独设置（优先于这里）；留空按服务商默认'))),
         field('上下文压缩', h('div', {}, f.compactMode, h('div', { class: 'ka-hint' }, '对话过长时如何精简发给模型的上下文，对话记录本身不受影响'))),
         typeof window.require === 'function' ? field('HTTP 代理', f.proxy) : null),
       h('div', { class: 'ka-page-foot' }, h('button', { class: 'ka-btn', onclick: () => page.remove() }, '取消'), h('button', { class: 'ka-btn ka-btn-primary', onclick: () => { save(); page.remove(); toast('设置已保存'); } }, '保存')));

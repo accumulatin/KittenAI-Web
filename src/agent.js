@@ -10,7 +10,7 @@
     models: [], activeModel: '',
     temperature: '', maxTokens: '', proxy: '', approval: 'auto', maxSteps: 60, customInstructions: '', reasoningEffort: '', contextBudget: '', busySend: 'queue', compactMode: 'smart', autoSave: true,
   };
-  const MODEL_FIELDS = ['preset', 'provider', 'baseUrl', 'apiKey', 'model', 'vision'];
+  const MODEL_FIELDS = ['preset', 'provider', 'baseUrl', 'apiKey', 'model', 'vision', 'context'];
   function settingsFile() {
     if (!storage.dir) return null;
     return nodeRequire('path').join(storage.dir, 'settings.json');
@@ -342,8 +342,11 @@ ${KA.context && KA.context.toolCatalog ? KA.context.toolCatalog() : ''}
 ${settings.customInstructions ? '\n## 用户的额外要求\n' + settings.customInstructions + '\n' : ''}`;
   }
 
+  // 最大输入（上下文窗口）优先级：模型单独设置 > 全局默认 > 服务商默认。
   function contextBudget(settings) {
-    const high = Number(settings.contextBudget) > 4000 ? Number(settings.contextBudget) : settings.preset === 'ollama' ? 24000 : 64000;
+    const per = Number(settings.context);
+    const glo = Number(settings.contextBudget);
+    const high = per > 0 ? per : glo > 0 ? glo : settings.preset === 'ollama' ? 24000 : 64000;
     return { high, low: Math.round(high * 0.56), mode: settings.compactMode === 'rule' ? 'rule' : 'smart' };
   }
 
@@ -500,5 +503,5 @@ ${settings.customInstructions ? '\n## 用户的额外要求\n' + settings.custom
     return { restored };
   }
 
-  KA.agent = { Agent, loadSettings, saveSettings, resolveSettings, preflight, DEFAULT_SETTINGS, sessions, restore, rewind, autoSave, storage, currentScope, sameScope, readCheckpoint, systemPrompt, newModelId: () => uid('mdl') };
+  KA.agent = { Agent, loadSettings, saveSettings, resolveSettings, preflight, DEFAULT_SETTINGS, sessions, restore, rewind, autoSave, storage, currentScope, sameScope, readCheckpoint, systemPrompt, contextBudget, newModelId: () => uid('mdl') };
 })();
