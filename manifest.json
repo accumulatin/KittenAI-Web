@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "KittenAI 助手（源码编辑器 4.0 网页版）",
-  "version": "1.8.2",
+  "version": "1.8.3",
   "description": "在 kitten4.codemao.cn 网页版编辑器里使用 AI 助手：观察、修改、运行和验证作品。",
   "homepage_url": "https://github.com/accumulatin/KittenAI-Web",
   "minimum_chrome_version": "88",

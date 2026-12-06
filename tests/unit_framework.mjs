@@ -274,6 +274,23 @@ test('orchestrator: long turn under a small budget gets summarized mid-turn and 
   assert.equal(s.messages.filter((m) => m.role === 'tool').length, 30, 'full history kept in the session');
 });
 
+test('context budget: per-model max input wins over the global default, provider defaults last', () => {
+  const win = { KittenAgent: {} };
+  const sandbox = { window: win, console: { info() {}, warn() {}, log() {}, error() {} }, setTimeout, clearTimeout, AbortController, Promise, Date };
+  vm.runInNewContext(fs.readFileSync(path.resolve('src', 'agent.js'), 'utf8'), sandbox);
+  const cb = win.KittenAgent.agent.contextBudget;
+  assert.equal(cb({}).high, 64000);
+  assert.equal(cb({}).low, 35840);
+  assert.equal(cb({}).mode, 'smart');
+  assert.equal(cb({ preset: 'ollama' }).high, 24000);
+  assert.equal(cb({ preset: 'ollama' }).low, 13440);
+  assert.equal(cb({ preset: 'ollama', contextBudget: 32000 }).high, 32000, 'global default overrides provider default');
+  assert.equal(cb({ context: 8000, preset: 'ollama' }).high, 8000, 'per-model context wins');
+  assert.equal(cb({ context: '4096', contextBudget: 32000 }).high, 4096, 'per-model wins even when smaller');
+  assert.equal(cb({ context: '', contextBudget: 32000 }).high, 32000, 'empty per-model falls back to global');
+  assert.equal(cb({ preset: 'ollama', compactMode: 'rule' }).mode, 'rule');
+});
+
 function loadReal(script) {
   const win = { KittenAgent: {} };
   const KA = win.KittenAgent;
